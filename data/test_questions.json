@@ -1,0 +1,7 @@
+[
+  {"question": "What is the main topic of this document?", "ground_truth": ""},
+  {"question": "What are the key findings mentioned?", "ground_truth": ""},
+  {"question": "Who are the main authors or contributors?", "ground_truth": ""},
+  {"question": "What methodology was used?", "ground_truth": ""},
+  {"question": "What are the conclusions of the document?", "ground_truth": ""}
+]
