@@ -16,6 +16,7 @@ st.set_page_config(
 )
 
 from shared_styles import inject_page_css, page_header
+from src.security import escape_html, validate_test_questions_path
 
 inject_page_css()
 page_header(
@@ -37,6 +38,12 @@ with tab1:
         "Test questions JSON path",
         value="data/test_questions.json",
     )
+
+    try:
+        validate_test_questions_path(test_path)
+    except ValueError as e:
+        st.error(f"Invalid path: {e}")
+        st.stop()
 
     st.info(
         "The test file should be a JSON array with objects: "
@@ -105,6 +112,11 @@ with tab2:
         selected = st.selectbox("Select a report", reports)
 
         if selected:
-            with open(os.path.join(report_dir, selected)) as f:
+            safe_selected = os.path.basename(selected)
+            report_path = os.path.join(report_dir, safe_selected)
+            if not os.path.exists(report_path):
+                st.error("Report not found")
+                st.stop()
+            with open(report_path) as f:
                 data = json.load(f)
             st.json(data)

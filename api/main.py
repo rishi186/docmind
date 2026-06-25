@@ -1,14 +1,14 @@
 import os
 import sys
 import time
-import tempfile
+import json
 import logging
 from pathlib import Path
 from typing import List
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -26,6 +26,21 @@ from api.models import (
     SourceDocument,
 )
 from api.dependencies import app_state
+from api.middleware import (
+    APIKeyMiddleware,
+    RateLimitMiddleware,
+    RequestLoggingMiddleware,
+    global_exception_handler,
+    http_exception_handler,
+    value_error_handler,
+)
+from src.security import (
+    sanitize_collection_name,
+    sanitize_filename,
+    validate_file_extension,
+    validate_file_size,
+    validate_file_count,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,13 +53,28 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+_cors_origins = os.getenv("CORS_ORIGINS", "").strip()
+if _cors_origins:
+    _origins = [o.strip() for o in _cors_origins.split(",") if o.strip()]
+else:
+    _origins = ["http://localhost:8501", "http://127.0.0.1:8501"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
+
+_api_key = os.getenv("API_KEY", "").strip()
+app.add_middleware(APIKeyMiddleware, api_key=_api_key or None)
+app.add_middleware(RateLimitMiddleware, max_requests=60, window_seconds=60)
+app.add_middleware(RequestLoggingMiddleware)
+
+app.add_exception_handler(Exception, global_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(ValueError, value_error_handler)
 
 
 # --- Health ---
@@ -74,11 +104,13 @@ async def upload_documents(
     if not os.getenv("GROQ_API_KEY"):
         raise HTTPException(status_code=500, detail="GROQ_API_KEY not configured")
 
+    validate_file_count(len(files))
+    collection_name = sanitize_collection_name(collection_name)
+
     from src.ingestion.loader import load_documents_from_files, chunk_documents
     from src.vectorstore.embedder import build_vectorstore, get_retriever
     from src.chains.qa_chain import build_qa_chain, build_streaming_llm, BM25Index
 
-    # Save uploaded files to temp for processing
     class FakeUploadedFile:
         """Adapter to match Streamlit's UploadedFile interface."""
         def __init__(self, name, content):
@@ -94,7 +126,10 @@ async def upload_documents(
     fake_files = []
     for f in files:
         content = await f.read()
-        fake_files.append(FakeUploadedFile(f.filename, content))
+        validate_file_size(content)
+        safe_name = sanitize_filename(f.filename or "unknown")
+        validate_file_extension(safe_name)
+        fake_files.append(FakeUploadedFile(safe_name, content))
 
     # Load
     raw_docs, load_stats = load_documents_from_files(fake_files)
@@ -223,19 +258,19 @@ async def query_documents_stream(req: QueryRequest):
         bm25_index=app_state.bm25_indices.get(collection),
     )
 
-    import json
-
     def event_generator():
-        # First, send sources as metadata
-        sources_data = json.dumps(result["sources"])
-        yield f"event: sources\ndata: {sources_data}\n\n"
-        yield f"event: rewrite\ndata: {result['rewritten_query']}\n\n"
+        try:
+            sources_data = json.dumps(result["sources"])
+            yield f"event: sources\ndata: {sources_data}\n\n"
+            yield f"event: rewrite\ndata: {json.dumps(result['rewritten_query'])}\n\n"
 
-        # Then stream answer tokens
-        for token in result["stream"]:
-            yield f"data: {token}\n\n"
+            for token in result["stream"]:
+                yield f"data: {json.dumps(token)}\n\n"
 
-        yield "event: done\ndata: [DONE]\n\n"
+            yield "event: done\ndata: [DONE]\n\n"
+        except Exception as e:
+            logger.error(f"Streaming error: {e}", exc_info=True)
+            yield f"event: error\ndata: {json.dumps(str(e))}\n\n"
 
     return StreamingResponse(
         event_generator(),

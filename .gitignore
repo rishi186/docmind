@@ -39,3 +39,6 @@ logs/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Graphify output
+graphify-out/

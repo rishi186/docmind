@@ -8,6 +8,8 @@ from typing import List, Tuple
 
 import tiktoken
 
+from src.security import sanitize_filename, validate_file_extension, validate_file_size
+
 logger = logging.getLogger(__name__)
 try:
     from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -36,10 +38,18 @@ def load_documents_from_files(uploaded_files) -> Tuple[List[Document], dict]:
     logger.info(f"Processing {len(uploaded_files)} uploaded files")
 
     for uf in uploaded_files:
-        suffix = Path(uf.name).suffix.lower()
+        tmp_path = None
         try:
+            safe_name = sanitize_filename(uf.name)
+            suffix = validate_file_extension(safe_name)
+
+            content = uf.read()
+            if hasattr(uf, 'seek'):
+                uf.seek(0)
+            validate_file_size(content)
+
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(uf.read())
+                tmp.write(content)
                 tmp_path = tmp.name
 
             if suffix == ".pdf":
@@ -49,13 +59,12 @@ def load_documents_from_files(uploaded_files) -> Tuple[List[Document], dict]:
             elif suffix in (".txt", ".md"):
                 loader = TextLoader(tmp_path, encoding="utf-8")
             else:
-                stats["errors"].append(f"Unsupported file type: {uf.name}")
-                os.unlink(tmp_path)
+                stats["errors"].append(f"Unsupported file type: {safe_name}")
                 continue
 
             docs = loader.load()
             for i, doc in enumerate(docs):
-                doc.metadata["source_filename"] = uf.name
+                doc.metadata["source_filename"] = safe_name
                 doc.metadata["file_type"] = suffix.lstrip(".")
                 doc.metadata["upload_timestamp"] = datetime.utcnow().isoformat()
                 if "page" not in doc.metadata:
@@ -65,12 +74,20 @@ def load_documents_from_files(uploaded_files) -> Tuple[List[Document], dict]:
 
             raw_docs.extend(docs)
             stats["files_loaded"] += 1
-            logger.info(f"Loaded {uf.name}: {len(docs)} pages")
-            os.unlink(tmp_path)
+            logger.info(f"Loaded {safe_name}: {len(docs)} pages")
 
+        except ValueError as e:
+            logger.warning(f"Validation error for {getattr(uf, 'name', 'unknown')}: {e}")
+            stats["errors"].append(f"{getattr(uf, 'name', 'unknown')}: {str(e)}")
         except Exception as e:
-            logger.error(f"Failed to load {uf.name}: {e}")
-            stats["errors"].append(f"{uf.name}: {str(e)}")
+            logger.error(f"Failed to load {getattr(uf, 'name', 'unknown')}: {e}")
+            stats["errors"].append(f"{getattr(uf, 'name', 'unknown')}: {str(e)}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    logger.warning(f"Failed to clean up temp file: {tmp_path}")
 
     return raw_docs, stats
 

@@ -33,8 +33,8 @@ RUN useradd -m -r appuser && \
 
 USER appuser
 
-# Expose Streamlit port
-EXPOSE 8501
+# Expose Streamlit and API ports
+EXPOSE 8501 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
@@ -44,6 +44,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     STREAMLIT_SERVER_HEADLESS=true \
-    STREAMLIT_SERVER_PORT=8501
+    STREAMLIT_SERVER_PORT=8501 \
+    STREAMLIT_SERVER_MAX_UPLOAD_SIZE=50
 
 CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0"]

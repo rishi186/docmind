@@ -1,5 +1,7 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from src.security import sanitize_collection_name, validate_test_questions_path
 
 
 
@@ -10,6 +12,11 @@ class QueryRequest(BaseModel):
     stream: bool = Field(default=False, description="Stream the response token by token")
     temperature: float = Field(default=0.2, ge=0.0, le=1.0)
     model_name: str = Field(default="llama-3.1-8b-instant")
+
+    @field_validator("collection_name")
+    @classmethod
+    def validate_collection(cls, v):
+        return sanitize_collection_name(v)
 
     model_config = {"json_schema_extra": {
         "examples": [{
@@ -26,10 +33,25 @@ class UploadConfig(BaseModel):
     chunk_size: int = Field(default=500, ge=100, le=2000)
     chunk_overlap: int = Field(default=50, ge=0, le=200)
 
+    @field_validator("collection_name")
+    @classmethod
+    def validate_collection(cls, v):
+        return sanitize_collection_name(v)
+
 
 class EvalRequest(BaseModel):
     test_questions_path: str = Field(default="data/test_questions.json")
     collection_name: str = Field(default="default")
+
+    @field_validator("collection_name")
+    @classmethod
+    def validate_collection(cls, v):
+        return sanitize_collection_name(v)
+
+    @field_validator("test_questions_path")
+    @classmethod
+    def validate_path(cls, v):
+        return validate_test_questions_path(v)
 
 
 

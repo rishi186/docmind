@@ -14,6 +14,7 @@ st.set_page_config(
 )
 
 from shared_styles import inject_page_css, page_header
+from src.security import escape_html
 
 inject_page_css()
 page_header(
@@ -37,7 +38,7 @@ ing_stats = st.session_state.get("ingestion_stats", {})
 st.markdown(f"""<div class="metric-grid">
   <div class="mc"><div class="mc-val">{stats['total_chunks']}</div><div class="mc-label">Total Chunks</div></div>
   <div class="mc"><div class="mc-val">{ing_stats.get('files_loaded', 0)}</div><div class="mc-label">Files Loaded</div></div>
-  <div class="mc"><div class="mc-val">{st.session_state.get('collection_name', 'default')}</div><div class="mc-label">Collection</div></div>
+  <div class="mc"><div class="mc-val">{escape_html(st.session_state.get('collection_name', 'default'))}</div><div class="mc-label">Collection</div></div>
 </div>""", unsafe_allow_html=True)
 
 if st.session_state.get("all_docs"):
@@ -62,11 +63,11 @@ if st.session_state.get("all_docs"):
         st.markdown(
             f'<div class="chunk-card">'
             f'<div class="chunk-meta">'
-            f'<span class="chunk-tag">{fname}</span>'
-            f'<span class="chunk-tag">Page {page}</span>'
+            f'<span class="chunk-tag">{escape_html(fname)}</span>'
+            f'<span class="chunk-tag">Page {escape_html(str(page))}</span>'
             f'<span style="color:#9C9690">Chunk {i + 1}</span>'
             f'</div>'
-            f'<div class="chunk-text">{preview}</div>'
+            f'<div class="chunk-text">{escape_html(preview)}</div>'
             f'</div>',
             unsafe_allow_html=True,
         )

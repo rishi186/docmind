@@ -5,6 +5,8 @@ import time
 import streamlit as st
 from dotenv import load_dotenv
 
+from src.security import escape_html, sanitize_filename, validate_file_extension, validate_file_size, validate_file_count
+
 load_dotenv()
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -415,11 +417,24 @@ def _render_welcome():
     )
 
     if uploaded_files:
+        try:
+            validate_file_count(len(uploaded_files))
+        except ValueError as e:
+            st.error(str(e))
+            return
+
         chips_html = ""
         for uf in uploaded_files:
-            size_kb = len(uf.read()) / 1024
-            uf.seek(0)
-            chips_html += f'<div class="file-chip">{uf.name} <span class="file-chip-size">{size_kb:.0f} KB</span></div>'
+            try:
+                safe_name = sanitize_filename(uf.name)
+                validate_file_extension(safe_name)
+                content = uf.read()
+                uf.seek(0)
+                validate_file_size(content)
+                size_kb = len(content) / 1024
+                chips_html += f'<div class="file-chip">{escape_html(safe_name)} <span class="file-chip-size">{size_kb:.0f} KB</span></div>'
+            except ValueError as e:
+                chips_html += f'<div class="file-chip" style="border-color:#ef4444;">{escape_html(uf.name)} <span class="file-chip-size" style="color:#ef4444;">{escape_html(str(e))}</span></div>'
         st.markdown(chips_html, unsafe_allow_html=True)
         st.markdown("")
 
@@ -453,7 +468,12 @@ def _render_welcome():
             st.session_state.temperature = temp
 
         col_name = st.text_input("Collection name", value=st.session_state.collection_name)
-        st.session_state.collection_name = col_name
+        try:
+            from src.security import sanitize_collection_name
+            col_name = sanitize_collection_name(col_name)
+            st.session_state.collection_name = col_name
+        except ValueError as e:
+            st.warning(f"Invalid collection name: {e}")
         st.session_state.use_hybrid = st.toggle("Hybrid retrieval (BM25 + Dense)", value=True)
 
 
@@ -499,12 +519,12 @@ def _render_chat():
                     for src in msg["sources"]:
                         st.markdown(
                             f'<div class="src-card">'
-                            f'<div class="src-name">{src["filename"]}</div>'
+                            f'<div class="src-name">{escape_html(src["filename"])}</div>'
                             f'<div class="src-tags">'
-                            f'<span class="src-tag">p.{src["page"]}</span>'
-                            f'<span class="src-tag">#{src["chunk_index"]}</span>'
+                            f'<span class="src-tag">p.{escape_html(str(src["page"]))}</span>'
+                            f'<span class="src-tag">#{escape_html(str(src["chunk_index"]))}</span>'
                             f'</div>'
-                            f'<div class="src-text">{src["preview"]}</div>'
+                            f'<div class="src-text">{escape_html(src["preview"])}</div>'
                             f'</div>',
                             unsafe_allow_html=True,
                         )
@@ -541,12 +561,12 @@ def _render_chat():
                     for src in result["sources"]:
                         st.markdown(
                             f'<div class="src-card">'
-                            f'<div class="src-name">{src["filename"]}</div>'
+                            f'<div class="src-name">{escape_html(src["filename"])}</div>'
                             f'<div class="src-tags">'
-                            f'<span class="src-tag">p.{src["page"]}</span>'
-                            f'<span class="src-tag">#{src["chunk_index"]}</span>'
+                            f'<span class="src-tag">p.{escape_html(str(src["page"]))}</span>'
+                            f'<span class="src-tag">#{escape_html(str(src["chunk_index"]))}</span>'
                             f'</div>'
-                            f'<div class="src-text">{src["preview"]}</div>'
+                            f'<div class="src-text">{escape_html(src["preview"])}</div>'
                             f'</div>',
                             unsafe_allow_html=True,
                         )

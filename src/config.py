@@ -40,3 +40,16 @@ class Settings:
 
 
 settings = Settings()
+
+
+def validate_env():
+    issues = []
+    if not settings.groq_api_key:
+        issues.append("GROQ_API_KEY is not set. The app will not be able to answer queries.")
+    if settings.max_tokens < 1 or settings.max_tokens > 8192:
+        issues.append(f"MAX_TOKENS={settings.max_tokens} is out of range (1-8192)")
+    if settings.temperature < 0.0 or settings.temperature > 1.0:
+        issues.append(f"TEMPERATURE={settings.temperature} is out of range (0.0-1.0)")
+    if settings.chunk_size < 100 or settings.chunk_size > 2000:
+        issues.append(f"CHUNK_SIZE={settings.chunk_size} is out of range (100-2000)")
+    return issues
