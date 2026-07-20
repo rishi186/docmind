@@ -47,7 +47,7 @@ Upload documents, ask questions, get grounded answers with source citations — 
 
 ```bash
 # 1. Clone
-git clone https://github.com/yourusername/docmind.git
+git clone https://github.com/rishi186/docmind.git
 cd docmind
 
 # 2. Install dependencies
@@ -70,7 +70,7 @@ uvicorn api.main:app --port 8000 --reload
 
 ```bash
 # Clone & configure
-git clone https://github.com/yourusername/docmind.git
+git clone https://github.com/rishi186/docmind.git
 cd docmind
 cp .env.example .env
 # Edit .env and add your GROQ_API_KEY
